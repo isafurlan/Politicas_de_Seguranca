@@ -7,8 +7,10 @@ services:
     image: nginx:1.31.9-alpine
     volumes:
       - ./Servidor/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./Servidor/certs:/etc/nginx/certs:ro
     ports:
       - "8080:80"
+      - "8443:443"
     networks: [rede_Servidores]
     depends_on: [app]
 
@@ -24,6 +26,14 @@ services:
     volumes:
       - ./Capturas/Modulo1:/capturas
     command: tcpdump -i eth0 -w /capturas/http_inseguro.pcap port 80
+
+  monitor_tls:
+    image: nicolaka/netshoot
+    network_mode: "service:web"
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes:
+      - ./Capturas/Modulo2:/capturas
+    command: tcpdump -i eth0 -w /capturas/https_seguro.pcap port 443
 
 networks:
   rede_Servidores:
