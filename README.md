@@ -2,6 +2,15 @@
 
 Ambiente virtualizado (Docker Compose) para a disciplina CIC0201 - Segurança Computacional, com mecanismos de segurança em diferentes camadas da arquitetura TCP/IP.
 
+## Integrantes
+
+| Nome | Matrícula |
+|---|---|
+| Érica Feitosa | 23/1003470 |
+| Isabela Furlan | 23/1013636 |
+| João Davi | 22/2001322 |
+| Laíssa Soares | 22/2032982 |
+
 ## Módulo 1: Comunicação insegura (HTTP)
 
 Serviço web acessível por HTTP, com captura do tráfego para mostrar que usuário, senha e cookie circulam em texto claro.
@@ -180,14 +189,55 @@ O script roda os testes a partir do contêiner `cliente` e grava:
 
 O teste de força bruta deixa o `bob` bloqueado por 60 s. Espere esse tempo antes de rodar o script de novo.
 
+### Encerrar
+
+```bash
+./Scripts/modulo3.sh parar
+```
+
+Para somente os serviços do Módulo 3 (`auth`, `web-m3` e `cliente`), sem afetar os dos Módulos 1 e 2. Os logs em `Capturas/Modulo3/`, o `.env` e o certificado são mantidos, e o próximo `./Scripts/modulo3.sh` os reaproveita.
+
+Para remover todos os contêineres e a rede do projeto (de todos os módulos), use `docker compose down`.
+
 ## Estrutura do projeto
 
 ```text
 .
-├── docker-compose.yml
+├── docker-compose.yml            # Todos os serviços e a rede do ambiente
+├── .env                          # (gerado) chave HMAC do Módulo 3, fora do git
 ├── Servidor/
-├── Cliente/
-├── Firewall/
+│   ├── app/                      # M1/M2: aplicação Flask (login e área protegida)
+│   │   ├── Dockerfile
+│   │   └── main.py
+│   ├── auth/                     # M3: autenticação e verificação de HMAC
+│   │   ├── Dockerfile
+│   │   └── main.py
+│   ├── nginx.conf                # M1/M2: Nginx "web", portas 80 (HTTP) e 443 (HTTPS)
+│   ├── nginx_modulo3.conf        # M3: Nginx "web-m3", porta 4443 (somente HTTPS)
+│   ├── certs/                    # (gerado) certificado do M2, fora do git
+│   └── certs_m3/                 # (gerado) certificado do M3, fora do git
 ├── Scripts/
-└── Capturas/
+│   ├── gerar_certificado.sh      # M2: gera o certificado de Servidor/certs/
+│   ├── modulo3.sh                # M3: prepara, sobe e testa (ou "parar")
+│   ├── testes_modulo3.sh         # M3: testes de autenticação e integridade
+│   ├── gerar_chave_hmac.sh       # M3: gera a HMAC_KEY no .env
+│   └── gerar_certificado_m3.sh   # M3: gera o certificado de Servidor/certs_m3/
+└── Capturas/                     # Evidências de cada módulo
+    ├── Modulo1/                  # http_inseguro.pcap (tráfego HTTP em texto claro)
+    ├── Modulo2/                  # https_seguro.pcap (tráfego HTTPS cifrado)
+    └── Modulo3/                  # auth.log e logs dos testes de autenticação/HMAC
 ```
+
+Os itens marcados com "(gerado)" são criados pelos scripts e não vão para o repositório (veja `.gitignore`).
+
+### Serviços do `docker-compose.yml`
+
+| Serviço | Módulo | Função |
+|---|---|---|
+| `app` | M1/M2 | Aplicação Flask (porta interna 5000) |
+| `web` | M1/M2 | Nginx: HTTP em `localhost:8080` e HTTPS em `localhost:8443` |
+| `monitor` | M1 | `tcpdump` da porta 80 → `Capturas/Modulo1/` |
+| `monitor_tls` | M2 | `tcpdump` da porta 443 → `Capturas/Modulo2/` |
+| `auth` | M3 | Autenticação e HMAC (porta interna 5001) |
+| `web-m3` | M3 | Nginx: HTTPS em `localhost:9443` |
+| `cliente` | todos | Contêiner com `curl` que gera as requisições |
