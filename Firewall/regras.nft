@@ -1,0 +1,80 @@
+#!/usr/sbin/nft -f
+# Modulo 4 - Politica de seguranca do firewall (cenario PROTEGIDO).
+#
+# Politica hipotetica da empresa:
+#   P1. O unico servico oferecido as estacoes e a aplicacao web por HTTPS (443).
+#   P2. HTTP (80) e proibido: transmite credenciais em texto claro (ver Modulo 1).
+#   P3. Administracao remota (SSH, 22) somente a partir da estacao de administracao.
+#   P4. O banco de dados (3306) nunca e acessivel a partir da rede de clientes.
+#   P5. Servidores nao iniciam conexoes para as estacoes (contencao de servidor comprometido).
+#   P6. Ping das estacoes para os servidores e permitido para diagnostico, com limite de taxa.
+#   P7. O proprio firewall nao oferece servicos a nenhuma rede.
+#   P8. Tudo o que nao for explicitamente permitido e bloqueado e registrado (negacao por padrao).
+#
+# Pacotes bloqueados sao enviados ao grupo NFLOG 1 e gravados pelo ulogd2 em
+# /capturas/firewall_bloqueios.log, com o prefixo da regra que os bloqueou.
+#
+# So a tabela "inet modulo4" e recriada: as regras que o Docker cria neste contêiner
+# (DNS interno) nao sao apagadas.
+
+define REDE_CLIENTES   = 10.40.1.0/24
+define REDE_SERVIDORES = 10.40.2.0/24
+define SERVIDOR_WEB    = 10.40.2.10
+define ESTACAO_ADMIN   = 10.40.1.20
+
+table inet modulo4
+delete table inet modulo4
+
+table inet modulo4 {
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        # R1 - P6: ping acima do limite e descartado. Fica antes de R2 porque o conntrack
+        # trata os pings de uma mesma sessao como uma conexao "established".
+        ip saddr $REDE_CLIENTES icmp type echo-request limit rate over 5/second burst 10 packets counter log prefix "M4_R1_PING_EXCESSO " group 1 drop comment "R1 limite de ping"
+
+        # R2 - respostas de conexoes ja autorizadas
+        ct state established,related counter accept comment "R2 conexoes estabelecidas"
+
+        # R3 - pacotes invalidos (fora de uma conexao TCP valida)
+        ct state invalid counter log prefix "M4_R3_INVALIDO " group 1 drop comment "R3 invalidos"
+
+        # R4 - P1: HTTPS das estacoes para o servidor web
+        ip saddr $REDE_CLIENTES ip daddr $SERVIDOR_WEB tcp dport 443 ct state new counter accept comment "R4 HTTPS"
+
+        # R5 - P3: SSH somente a partir da estacao de administracao
+        ip saddr $ESTACAO_ADMIN ip daddr $SERVIDOR_WEB tcp dport 22 ct state new counter accept comment "R5 SSH admin"
+
+        # R6 - P6: ping das estacoes para os servidores (dentro do limite de R1)
+        ip saddr $REDE_CLIENTES ip daddr $REDE_SERVIDORES icmp type echo-request counter accept comment "R6 ping"
+
+        # R7 - P2: HTTP em texto claro proibido
+        ip saddr $REDE_CLIENTES tcp dport 80 counter log prefix "M4_R7_HTTP_PROIBIDO " group 1 drop comment "R7 HTTP"
+
+        # R8 - P4: banco de dados nunca exposto as estacoes
+        ip saddr $REDE_CLIENTES tcp dport 3306 counter log prefix "M4_R8_BANCO_PROIBIDO " group 1 drop comment "R8 banco"
+
+        # R9 - P3: SSH de qualquer estacao que nao seja a de administracao
+        ip saddr $REDE_CLIENTES tcp dport 22 counter log prefix "M4_R9_SSH_NAO_ADMIN " group 1 drop comment "R9 SSH nao admin"
+
+        # R10 - P5: servidores nao iniciam conexoes para as estacoes
+        ip saddr $REDE_SERVIDORES ip daddr $REDE_CLIENTES counter log prefix "M4_R10_SERVIDOR_PARA_CLIENTE " group 1 drop comment "R10 servidor para cliente"
+
+        # R11 - P8: qualquer outro trafego
+        counter log prefix "M4_R11_NEGADO_PADRAO " group 1 drop comment "R11 negacao padrao"
+    }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif "lo" accept comment "loopback (DNS interno do Docker)"
+        ct state established,related counter accept
+
+        # R12 - P7: nada e aceito com destino ao proprio firewall
+        counter log prefix "M4_R12_FIREWALL " group 1 drop comment "R12 acesso ao firewall"
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

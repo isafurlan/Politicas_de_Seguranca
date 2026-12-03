@@ -1,0 +1,113 @@
+Modulo 4 - Testes de firewall (2026-12-03 16:05:14)
+Topologia: clientes 10.40.1.0/24 (cliente 10.40.1.10, admin 10.40.1.20)
+           <-> firewall (10.40.1.2 / 10.40.2.2) <-> servidores 10.40.2.0/24 (servidor 10.40.2.10)
+
+################ PARTE A - SEM POLITICA DE FIREWALL (cenario nao protegido)
+
+=== A1. Varredura de portas do servidor a partir da estacao comum
+$ nmap -Pn -p 22,80,443,3306 10.40.2.10   (em cliente-m4)
+22/tcp   open  ssh
+80/tcp   open  http
+443/tcp  open  https
+3306/tcp open  mysql
+-> sem firewall, todos os servicos do servidor ficam expostos a qualquer estacao
+
+=== A2. Estacao comum acessa o banco de dados (esperado: PERMITIDO, exposicao indevida)
+$ nc -zv 10.40.2.10 3306   (em cliente-m4)
+Connection to 10.40.2.10 3306 port [tcp/mysql] succeeded!
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+=== A3. Estacao comum acessa a aplicacao por HTTP em texto claro (esperado: PERMITIDO)
+$ curl http://10.40.2.10/   (em cliente-m4)
+HTTP 200
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+################ PARTE B - COM POLITICA DE FIREWALL (Firewall/regras.nft)
+
+---- Conexoes permitidas
+
+=== B1. Estacao comum -> HTTPS no servidor (esperado: PERMITIDO, regra R4)
+$ curl -k https://10.40.2.10/   (em cliente-m4)
+HTTP 200
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+=== B2. Estacao admin -> HTTPS no servidor (esperado: PERMITIDO, regra R4)
+$ curl -k https://10.40.2.10/   (em admin-m4)
+HTTP 200
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+=== B3. Estacao admin -> SSH no servidor (esperado: PERMITIDO, regra R5)
+$ nc 10.40.2.10 22   (em admin-m4)
+SSH-2.0-OpenSSH_9.9 - servico simulado do Modulo 4
+Connection to 10.40.2.10 22 port [tcp/ssh] succeeded!
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+=== B4. Estacao comum -> ping no servidor (esperado: PERMITIDO, regra R6)
+$ ping -c 2 10.40.2.10   (em cliente-m4)
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.151/1.703/3.255/1.552 ms
+-> esperado: PERMITIDO | obtido: PERMITIDO | OK
+
+---- Conexoes bloqueadas
+
+=== B5. Estacao comum -> HTTP em texto claro (esperado: BLOQUEADO, regra R7)
+$ curl http://10.40.2.10/   (em cliente-m4)
+HTTP 000
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B6. Estacao comum -> SSH no servidor (esperado: BLOQUEADO, regra R9)
+$ nc -zv 10.40.2.10 22   (em cliente-m4)
+nc: connect to 10.40.2.10 port 22 (tcp) timed out: Operation in progress
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B7. Estacao comum -> banco de dados (esperado: BLOQUEADO, regra R8)
+$ nc -zv 10.40.2.10 3306   (em cliente-m4)
+nc: connect to 10.40.2.10 port 3306 (tcp) timed out: Operation in progress
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B8. Estacao admin -> banco de dados (esperado: BLOQUEADO, regra R8)
+$ nc -zv 10.40.2.10 3306   (em admin-m4)
+nc: connect to 10.40.2.10 port 3306 (tcp) timed out: Operation in progress
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B9. Servidor inicia conexao para uma estacao (esperado: BLOQUEADO, regra R10)
+$ ping -c 2 10.40.1.10   (em servidor-m4)
+--- 10.40.1.10 ping statistics ---
+2 packets transmitted, 0 packets received, 100% packet loss
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B10. Estacao comum tenta acessar o proprio firewall (esperado: BLOQUEADO, regra R12)
+$ nc -zv 10.40.1.2 22   (em cliente-m4)
+nc: connect to 10.40.1.2 port 22 (tcp) timed out: Operation in progress
+-> esperado: BLOQUEADO | obtido: BLOQUEADO | OK
+
+=== B11. Rajada de 40 pings em ~0,4 s (esperado: LIMITADO, regra R1)
+$ ping -c 40 -i 0.01 10.40.2.10   (em cliente-m4)
+40 packets transmitted, 13 received, 67.5% packet loss, time 624ms
+-> esperado: LIMITADO | obtido: LIMITADO | OK
+
+---- Indisponibilidade dos servicos nao autorizados
+
+=== B12. Controle: no proprio servidor, os servicos estao ativos (o bloqueio e do firewall)
+$ nc 127.0.0.1 22 / 3306; curl http://127.0.0.1/   (em servidor-m4)
+SSH-2.0-OpenSSH_9.9 - servico simulado do Modulo 4
+MySQL 8.0 - servico simulado do Modulo 4
+Servidor corporativo (Modulo 4) - HTTP
+
+=== B13. Varredura de portas a partir da estacao comum
+$ nmap -Pn -p 22,80,443,3306 10.40.2.10   (em cliente-m4)
+22/tcp   filtered ssh
+80/tcp   filtered http
+443/tcp  open     https
+3306/tcp filtered mysql
+-> so 443 (HTTPS) aparece aberta; as demais ficam 'filtered' (sem resposta)
+
+=== B14. Varredura de portas a partir da estacao admin
+$ nmap -Pn -p 22,80,443,3306 10.40.2.10   (em admin-m4)
+22/tcp   open     ssh
+80/tcp   filtered http
+443/tcp  open     https
+3306/tcp filtered mysql
+-> a estacao admin alcanca 22 (SSH) e 443 (HTTPS); 80 e 3306 continuam filtradas
+
+################ RESUMO: 13 OK, 0 FALHA

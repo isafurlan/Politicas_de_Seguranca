@@ -1,0 +1,27 @@
+table inet modulo4 {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ip saddr 10.40.1.0/24 icmp type echo-request limit rate over 5/second burst 10 packets counter packets 27 bytes 2268 log prefix "M4_R1_PING_EXCESSO " group 1 drop comment "R1 limite de ping"
+		ct state established,related counter packets 94 bytes 16337 accept comment "R2 conexoes estabelecidas"
+		ct state invalid counter packets 0 bytes 0 log prefix "M4_R3_INVALIDO " group 1 drop comment "R3 invalidos"
+		ip saddr 10.40.1.0/24 ip daddr 10.40.2.10 tcp dport 443 ct state new counter packets 4 bytes 208 accept comment "R4 HTTPS"
+		ip saddr 10.40.1.20 ip daddr 10.40.2.10 tcp dport 22 ct state new counter packets 3 bytes 164 accept comment "R5 SSH admin"
+		ip saddr 10.40.1.0/24 ip daddr 10.40.2.0/24 icmp type echo-request counter packets 2 bytes 168 accept comment "R6 ping"
+		ip saddr 10.40.1.0/24 tcp dport 80 counter packets 8 bytes 416 log prefix "M4_R7_HTTP_PROIBIDO " group 1 drop comment "R7 HTTP"
+		ip saddr 10.40.1.0/24 tcp dport 3306 counter packets 10 bytes 536 log prefix "M4_R8_BANCO_PROIBIDO " group 1 drop comment "R8 banco"
+		ip saddr 10.40.1.0/24 tcp dport 22 counter packets 5 bytes 268 log prefix "M4_R9_SSH_NAO_ADMIN " group 1 drop comment "R9 SSH nao admin"
+		ip saddr 10.40.2.0/24 ip daddr 10.40.1.0/24 counter packets 2 bytes 168 log prefix "M4_R10_SERVIDOR_PARA_CLIENTE " group 1 drop comment "R10 servidor para cliente"
+		counter packets 0 bytes 0 log prefix "M4_R11_NEGADO_PADRAO " group 1 drop comment "R11 negacao padrao"
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept comment "loopback (DNS interno do Docker)"
+		ct state established,related counter packets 0 bytes 0 accept
+		counter packets 3 bytes 180 log prefix "M4_R12_FIREWALL " group 1 drop comment "R12 acesso ao firewall"
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}

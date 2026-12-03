@@ -1,0 +1,14 @@
+#!/usr/sbin/nft -f
+# Modulo 4 - cenario NAO PROTEGIDO (somente para comparacao nos testes).
+# O firewall continua roteando entre as redes, mas sem nenhuma filtragem:
+# todos os servicos do servidor ficam acessiveis a partir de qualquer estacao.
+
+table inet modulo4
+delete table inet modulo4
+
+table inet modulo4 {
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        counter comment "sem politica: tudo e encaminhado"
+    }
+}

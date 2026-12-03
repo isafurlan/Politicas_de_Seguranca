@@ -57,5 +57,56 @@ services:
     networks: [rede_Servidores]
     depends_on: [auth]
 
+  # ---------------------------------------------------------------------------
+  # Modulo 4 - Firewall, controle de acesso e monitoramento (independente dos
+  # Modulos 1, 2 e 3). Topologia propria:
+  #   rede_clientes_m4 (10.40.1.0/24) <-> firewall-m4 <-> rede_servidores_m4 (10.40.2.0/24)
+  # Suba e teste com: ./Scripts/modulo4.sh
+  # ---------------------------------------------------------------------------
+  firewall-m4:
+    build: ./Firewall
+    cap_add: [NET_ADMIN, NET_RAW]
+    sysctls:
+      net.ipv4.ip_forward: 1
+    volumes:
+      - ./Capturas/Modulo4:/capturas
+    networks:
+      rede_clientes_m4: { ipv4_address: 10.40.1.2 }
+      rede_servidores_m4: { ipv4_address: 10.40.2.2 }
+
+  servidor-m4:
+    build: ./Servidor/web_m4
+    cap_add: [NET_ADMIN]
+    networks:
+      rede_servidores_m4: { ipv4_address: 10.40.2.10 }
+    depends_on: [firewall-m4]
+
+  # Estacao comum da rede de clientes.
+  cliente-m4:
+    image: nicolaka/netshoot
+    cap_add: [NET_ADMIN]
+    command: sh -c "ip route replace 10.40.2.0/24 via 10.40.1.2 && sleep infinity"
+    networks:
+      rede_clientes_m4: { ipv4_address: 10.40.1.10 }
+    depends_on: [firewall-m4]
+
+  # Estacao de administracao (unica autorizada a usar SSH no servidor).
+  admin-m4:
+    image: nicolaka/netshoot
+    cap_add: [NET_ADMIN]
+    command: sh -c "ip route replace 10.40.2.0/24 via 10.40.1.2 && sleep infinity"
+    networks:
+      rede_clientes_m4: { ipv4_address: 10.40.1.20 }
+    depends_on: [firewall-m4]
+
 networks:
   rede_Servidores:
+
+  rede_clientes_m4:
+    ipam:
+      config:
+        - subnet: 10.40.1.0/24
+  rede_servidores_m4:
+    ipam:
+      config:
+        - subnet: 10.40.2.0/24

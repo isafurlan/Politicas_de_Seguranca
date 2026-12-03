@@ -199,12 +199,116 @@ Para somente os serviços do Módulo 3 (`auth`, `web-m3` e `cliente`), sem afeta
 
 Para remover todos os contêineres e a rede do projeto (de todos os módulos), use `docker compose down`.
 
+## Módulo 4: Firewall, controle de acesso e monitoramento
+
+O Módulo 4 é **independente dos Módulos 1, 2 e 3**: tem topologia, contêineres e redes próprios. Um firewall com nftables (`firewall-m4`) fica entre a rede de clientes e a rede de servidores, e todo o tráfego entre elas passa por ele. As estações têm uma rota para a rede de servidores via firewall, e o servidor tem a rota de volta.
+
+```text
+        rede_clientes_m4                                      rede_servidores_m4
+         10.40.1.0/24                                           10.40.2.0/24
+
+ cliente-m4 (10.40.1.10) ──┐
+                           ├── [10.40.1.2] firewall-m4 [10.40.2.2] ─── servidor-m4 (10.40.2.10)
+ admin-m4   (10.40.1.20) ──┘                                           Nginx 80/443, SSH 22, banco 3306
+```
+
+O servidor mantém ativos o HTTP (80), o SSH (22) e um banco de dados (3306), estes dois simulados com `socat`. Assim, quando um serviço fica inacessível, o bloqueio vem do firewall, e não da ausência do serviço. O certificado HTTPS do servidor é gerado durante o build da imagem.
+
+### Política de segurança (hipotética)
+
+| Código | Política |
+|---|---|
+| P1 | O único serviço oferecido às estações é a aplicação web por HTTPS (443). |
+| P2 | HTTP (80) é proibido: transmite credenciais em texto claro, como mostra o Módulo 1. |
+| P3 | A administração remota (SSH, 22) só é permitida a partir da estação de administração. |
+| P4 | O banco de dados (3306) nunca é acessível a partir da rede de clientes. |
+| P5 | Servidores não iniciam conexões para as estações, para conter um servidor comprometido. |
+| P6 | Ping das estações para os servidores é permitido para diagnóstico, limitado a 5 por segundo. |
+| P7 | O próprio firewall não oferece serviços a nenhuma rede. |
+| P8 | Tudo o que não é explicitamente permitido é bloqueado e registrado (negação por padrão). |
+
+### Tabela de regras ([Firewall/regras.nft](Firewall/regras.nft))
+
+As regras são avaliadas na ordem e a primeira que casa decide. A política padrão das cadeias `forward` e `input` é `drop`.
+
+| Regra | Cadeia | Origem | Destino | Serviço | Ação | Política | Prefixo no log |
+|---|---|---|---|---|---|---|---|
+| R1 | forward | clientes | qualquer | ICMP echo acima de 5/s (rajada de 10) | descarta + registra | P6 | `M4_R1_PING_EXCESSO` |
+| R2 | forward | qualquer | qualquer | respostas de conexões já aceitas | aceita | — | — |
+| R3 | forward | qualquer | qualquer | pacotes inválidos | descarta + registra | P8 | `M4_R3_INVALIDO` |
+| R4 | forward | clientes | servidor | TCP 443 (HTTPS) | aceita | P1 | — |
+| R5 | forward | admin (10.40.1.20) | servidor | TCP 22 (SSH) | aceita | P3 | — |
+| R6 | forward | clientes | servidores | ICMP echo (dentro do limite) | aceita | P6 | — |
+| R7 | forward | clientes | qualquer | TCP 80 (HTTP) | descarta + registra | P2 | `M4_R7_HTTP_PROIBIDO` |
+| R8 | forward | clientes | qualquer | TCP 3306 (banco) | descarta + registra | P4 | `M4_R8_BANCO_PROIBIDO` |
+| R9 | forward | clientes (exceto admin) | qualquer | TCP 22 (SSH) | descarta + registra | P3 | `M4_R9_SSH_NAO_ADMIN` |
+| R10 | forward | servidores | clientes | qualquer conexão nova | descarta + registra | P5 | `M4_R10_SERVIDOR_PARA_CLIENTE` |
+| R11 | forward | qualquer | qualquer | todo o resto | descarta + registra | P8 | `M4_R11_NEGADO_PADRAO` |
+| R12 | input | qualquer | firewall | qualquer | descarta + registra | P7 | `M4_R12_FIREWALL` |
+
+O R1 vem antes do R2 porque o conntrack trata os pings de uma mesma sessão como uma conexão "estabelecida". Depois do R2, o limite só valeria para o primeiro ping.
+
+### Monitoramento
+
+- **Registro de bloqueios:** as regras de descarte enviam o pacote ao grupo NFLOG 1. O `ulogd2` grava cada um em `Capturas/Modulo4/firewall_bloqueios.log`, com o prefixo da regra, interfaces, IPs, portas e flags TCP.
+- **Contadores por regra:** ao final dos testes, a política aplicada é salva com os contadores de pacotes de cada regra em `Capturas/Modulo4/regras_contadores.txt`.
+- **Captura de tráfego:** durante os testes, o `tcpdump` grava em `Capturas/Modulo4/firewall.pcap` todo o tráfego das duas interfaces do firewall.
+
+### Como executar
+
+Não precisa de certificado nem de chave gerados antes. No Windows, use o **Git Bash**.
+
+```bash
+./Scripts/modulo4.sh          # sobe somente os serviços do Módulo 4 e executa os testes
+```
+
+O script de testes compara dois cenários e confere sozinho cada resultado, mostrando um placar no final:
+
+| Parte | Testes |
+|---|---|
+| A — sem política (`Firewall/regras_aberto.nft`) | varredura com `nmap` mostra 22, 80, 443 e 3306 abertas; a estação comum acessa o banco e o HTTP |
+| B — com política (`Firewall/regras.nft`) | **permitidos:** HTTPS (cliente e admin), SSH só do admin, ping; **bloqueados:** HTTP, SSH do cliente comum, banco (cliente e admin), servidor → estação, acesso ao próprio firewall; **limitado:** rajada de 40 pings (só cerca de 13 respondidos); **indisponibilidade:** controle no próprio servidor (os serviços estão ativos) e `nmap` do cliente (só 443 aberta) e do admin (22 e 443) |
+
+Evidências geradas em `Capturas/Modulo4/`:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `testes_firewall.log` | saída de cada teste, com o resultado esperado e o obtido |
+| `firewall_bloqueios.log` | pacotes bloqueados, um por linha, com a regra que os bloqueou |
+| `regras_contadores.txt` | regras aplicadas e quantos pacotes cada uma tratou |
+| `firewall.pcap` | tráfego que passou pelo firewall durante os testes |
+
+### Análise no Wireshark (Módulo 4)
+
+Abra `Capturas/Modulo4/firewall.pcap`. Como a captura cobre as duas interfaces do firewall, um pacote encaminhado aparece duas vezes (entra pela interface da rede de clientes e sai pela da rede de servidores), enquanto um pacote bloqueado aparece só na entrada.
+
+| Filtro | O que mostra |
+|---|---|
+| `tcp.flags.syn == 1 && tcp.flags.ack == 0 && tcp.dstport == 3306` | Parte A: o SYN para o banco é encaminhado. Parte B: o SYN só entra e é retransmitido, sem resposta. |
+| `tcp.dstport == 443` | Handshake completo do HTTPS permitido |
+| `icmp.type == 8` | Rajada de pings: a partir de certo ponto, as requisições deixam de ser encaminhadas |
+
+### Encerrar
+
+```bash
+./Scripts/modulo4.sh parar
+```
+
+Para somente os serviços do Módulo 4 (`firewall-m4`, `servidor-m4`, `cliente-m4` e `admin-m4`), sem afetar os dos outros módulos. As evidências em `Capturas/Modulo4/` são mantidas, e cada nova execução dos testes as sobrescreve.
+
 ## Estrutura do projeto
 
 ```text
 .
-├── docker-compose.yml            # Todos os serviços e a rede do ambiente
+├── docker-compose.yml            # Todos os serviços e as redes do ambiente
 ├── .env                          # (gerado) chave HMAC do Módulo 3, fora do git
+├── .gitattributes                # Força LF em scripts e configurações usados no Linux
+├── Firewall/                     # M4: firewall/gateway entre clientes e servidores
+│   ├── Dockerfile                # Debian + nftables, ulogd2 e tcpdump
+│   ├── entrypoint.sh             # Aplica a política e inicia o registro de bloqueios
+│   ├── regras.nft                # Política de segurança (cenário protegido)
+│   ├── regras_aberto.nft         # Sem filtragem (cenário não protegido, para comparação)
+│   └── ulogd.conf                # Grava os pacotes bloqueados em Capturas/Modulo4/
 ├── Servidor/
 │   ├── app/                      # M1/M2: aplicação Flask (login e área protegida)
 │   │   ├── Dockerfile
@@ -213,6 +317,10 @@ Para remover todos os contêineres e a rede do projeto (de todos os módulos), u
 │   │   ├── Dockerfile
 │   │   └── main.py
 │   ├── nginx.conf                # M1/M2: Nginx "web", portas 80 (HTTP) e 443 (HTTPS)
+│   ├── web_m4/                   # M4: servidor (Nginx 80/443 e serviços simulados 22/3306)
+│   │   ├── Dockerfile
+│   │   ├── entrypoint.sh
+│   │   └── nginx.conf
 │   ├── nginx_modulo3.conf        # M3: Nginx "web-m3", porta 4443 (somente HTTPS)
 │   ├── certs/                    # (gerado) certificado do M2, fora do git
 │   └── certs_m3/                 # (gerado) certificado do M3, fora do git
@@ -221,11 +329,14 @@ Para remover todos os contêineres e a rede do projeto (de todos os módulos), u
 │   ├── modulo3.sh                # M3: prepara, sobe e testa (ou "parar")
 │   ├── testes_modulo3.sh         # M3: testes de autenticação e integridade
 │   ├── gerar_chave_hmac.sh       # M3: gera a HMAC_KEY no .env
-│   └── gerar_certificado_m3.sh   # M3: gera o certificado de Servidor/certs_m3/
+│   ├── gerar_certificado_m3.sh   # M3: gera o certificado de Servidor/certs_m3/
+│   ├── modulo4.sh                # M4: sobe e testa (ou "parar")
+│   └── testes_modulo4.sh         # M4: testes do firewall (sem e com política)
 └── Capturas/                     # Evidências de cada módulo
     ├── Modulo1/                  # http_inseguro.pcap (tráfego HTTP em texto claro)
     ├── Modulo2/                  # https_seguro.pcap (tráfego HTTPS cifrado)
-    └── Modulo3/                  # auth.log e logs dos testes de autenticação/HMAC
+    ├── Modulo3/                  # auth.log e logs dos testes de autenticação/HMAC
+    └── Modulo4/                  # logs dos testes, bloqueios, contadores e pcap do firewall
 ```
 
 Os itens marcados com "(gerado)" são criados pelos scripts e não vão para o repositório (veja `.gitignore`).
@@ -240,4 +351,8 @@ Os itens marcados com "(gerado)" são criados pelos scripts e não vão para o r
 | `monitor_tls` | M2 | `tcpdump` da porta 443 → `Capturas/Modulo2/` |
 | `auth` | M3 | Autenticação e HMAC (porta interna 5001) |
 | `web-m3` | M3 | Nginx: HTTPS em `localhost:9443` |
-| `cliente` | todos | Contêiner com `curl` que gera as requisições |
+| `cliente` | M1/M2/M3 | Contêiner com `curl` que gera as requisições |
+| `firewall-m4` | M4 | Firewall/gateway com nftables entre `rede_clientes_m4` e `rede_servidores_m4` |
+| `servidor-m4` | M4 | Servidor da rede de servidores (10.40.2.10) |
+| `cliente-m4` | M4 | Estação comum da rede de clientes (10.40.1.10) |
+| `admin-m4` | M4 | Estação de administração da rede de clientes (10.40.1.20) |
