@@ -137,6 +137,49 @@ Abra `Capturas/Modulo1/http_inseguro.pcap` (HTTP) e `Capturas/Modulo2/https_segu
 
 No pcap do Módulo 2, mesmo filtrando por `http`, o Wireshark não decodifica a requisição `POST /login`: o conteúdo (usuário/senha) aparece apenas como `Application Data` cifrado, diferente do pcap do Módulo 1, em que o mesmo conteúdo aparece em texto claro.
 
+## Módulo 3: Autenticação e integridade
+
+O Módulo 3 é **independente dos Módulos 1 e 2**: tem aplicação própria (`auth`, Flask), Nginx próprio (`web-m3`) e certificado próprio (`Servidor/certs_m3/`). É publicado **somente por HTTPS** (porta 4443 no contêiner, `https://localhost:9443` no host). Não usa nem altera os serviços `app`, `web`, `monitor` e `monitor_tls`; apenas reutiliza o contêiner `cliente` (curl) para gerar as requisições.
+
+**Autenticação**
+- As senhas são guardadas apenas como hash PBKDF2-SHA256 com salt (200.000 iterações). A comparação é feita em tempo constante.
+- Após o login, o servidor cria um token de sessão aleatório (`secrets.token_urlsafe`), guardado do lado do servidor e com validade de 15 min, e o envia num cookie `HttpOnly`, `Secure` e `SameSite=Strict`. Cookies forjados ou usados depois do logout são recusados.
+- Há dois papéis: `/area-protegida` aceita qualquer usuário autenticado e `/admin` só aceita o papel admin.
+- 5 senhas erradas seguidas bloqueiam o usuário por 60 s (HTTP 429).
+
+| Usuário | Senha (laboratório) | Papel |
+|---|---|---|
+| `alice` | `Alice@2026!` | admin |
+| `bob` | `Bob#Seguro42` | usuario |
+
+**Integridade (HMAC-SHA256)**
+- `POST /mensagem/assinar` (exige login) devolve a mensagem com o HMAC-SHA256, calculado com a chave secreta do servidor, e com o SHA-256 puro.
+- `POST /mensagem/verificar` recalcula o HMAC e rejeita a mensagem (HTTP 400) se ela tiver sido alterada.
+- `POST /mensagem/verificar-hash` é um contraexemplo que verifica só o SHA-256: um atacante que altera a mensagem e recalcula o hash passa na verificação, o que mostra por que é preciso o HMAC, que depende de uma chave.
+
+Todos os eventos (login ok/falha, bloqueio, acesso negado, HMAC válido/inválido) ficam em `Capturas/Modulo3/auth.log`.
+
+### Como executar
+
+Um único comando gera a chave HMAC (`.env`) e o certificado do Módulo 3, se ainda não existirem, sobe **somente** `auth`, `web-m3` e `cliente` e executa os testes:
+
+```bash
+./Scripts/modulo3.sh          # prepara, sobe e testa
+./Scripts/modulo3.sh parar    # para os serviços do Módulo 3
+```
+
+No Windows, rode no **Git Bash** (não no PowerShell). Como os monitores dos Módulos 1 e 2 não são iniciados, os pcaps deles não são sobrescritos.
+
+O script roda os testes a partir do contêiner `cliente` e grava:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `Capturas/Modulo3/testes_autenticacao.log` | sem login (401), senha errada (401), usuário inexistente (401), cookie forjado (401), login do bob (200), área protegida (200), admin com bob (403), reuso do cookie após logout (401), alice no admin (200), força bruta (401 ×5 → 429) |
+| `Capturas/Modulo3/testes_integridade.log` | HMAC da mensagem original (200), mensagem alterada com o mesmo HMAC (400), HMAC gerado com chave errada (400), e o contraexemplo com SHA-256 (hash recalculado pelo atacante passa: 200) |
+| `Capturas/Modulo3/auth.log` | registro do servidor com data/hora, IP, usuário e evento |
+
+O teste de força bruta deixa o `bob` bloqueado por 60 s. Espere esse tempo antes de rodar o script de novo.
+
 ## Estrutura do projeto
 
 ```text

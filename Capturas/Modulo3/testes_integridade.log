@@ -1,0 +1,46 @@
+Modulo 3 - Testes de integridade com HMAC-SHA256 (2026-12-02 21:02:30)
+
+=== 1. alice (autenticada) obtem a mensagem com HMAC e SHA-256
+$ curl -b /tmp/cookies_m3.txt --data-urlencode mensagem=transferencia;origem=alice;destino=bob;valor=100 https://web-m3:4443/mensagem/assinar
+{"hmac":"78baf1efa1c7dd5ed9de7b4fe700707633f63fc88f108f279243e46d03c9af6b","mensagem":"transferencia;origem=alice;destino=bob;valor=100","sha256":"5892dd5860e04e6c660cb8b31610c179ec568112a6a8f38b3c94b3492d20026c"}
+
+-> HTTP 200
+
+=== 2. Verificacao da mensagem original com o HMAC (esperado: 200, integra=true)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=bob;valor=100 -d hmac=78baf1efa1c7dd5ed9de7b4fe700707633f63fc88f108f279243e46d03c9af6b https://web-m3:4443/mensagem/verificar
+{"integra":true,"mensagem":"transferencia;origem=alice;destino=bob;valor=100"}
+
+-> HTTP 200
+
+=== 3. Mensagem ALTERADA em transito, mesmo HMAC (esperado: 400, integra=false)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=mallory;valor=9000 -d hmac=78baf1efa1c7dd5ed9de7b4fe700707633f63fc88f108f279243e46d03c9af6b https://web-m3:4443/mensagem/verificar
+{"erro":"integridade violada: HMAC nao confere","integra":false}
+
+-> HTTP 400
+
+=== 4. Atacante altera a mensagem e gera HMAC com uma chave que nao e a do servidor (esperado: 400)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=mallory;valor=9000 -d hmac=c8b9c91ecc94095c36d9b4b7984e30e89929a301bb0264846fd78ef55573a634 https://web-m3:4443/mensagem/verificar
+{"erro":"integridade violada: HMAC nao confere","integra":false}
+
+-> HTTP 400
+
+=== 5. Contraexemplo, apenas SHA-256: mensagem original (esperado: 200)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=bob;valor=100 -d sha256=5892dd5860e04e6c660cb8b31610c179ec568112a6a8f38b3c94b3492d20026c https://web-m3:4443/mensagem/verificar-hash
+{"integra":true,"mensagem":"transferencia;origem=alice;destino=bob;valor=100"}
+
+-> HTTP 200
+
+=== 6. Contraexemplo, apenas SHA-256: mensagem alterada com hash antigo (esperado: 400)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=mallory;valor=9000 -d sha256=5892dd5860e04e6c660cb8b31610c179ec568112a6a8f38b3c94b3492d20026c https://web-m3:4443/mensagem/verificar-hash
+{"integra":false,"mensagem":"transferencia;origem=alice;destino=mallory;valor=9000"}
+
+-> HTTP 400
+
+=== 7. Contraexemplo, apenas SHA-256: atacante recalcula o hash da mensagem alterada (esperado: 200, alteracao NAO detectada)
+$ curl --data-urlencode mensagem=transferencia;origem=alice;destino=mallory;valor=9000 -d sha256=228b1c51536cd2ba09acf90f4be1c3fd8c95246184029548e9fe456fe2cfeb46 https://web-m3:4443/mensagem/verificar-hash
+{"integra":true,"mensagem":"transferencia;origem=alice;destino=mallory;valor=9000"}
+
+-> HTTP 200
+
+Conclusao: o SHA-256 sozinho detecta alteracao, mas nao impede que o atacante gere um
+hash novo. O HMAC depende da chave secreta, entao a alteracao e sempre detectada.

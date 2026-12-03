@@ -1,0 +1,83 @@
+Modulo 3 - Testes de autenticacao (2026-12-02 21:02:16)
+
+=== 1. Acesso a area protegida sem login (esperado: 401)
+$ curl https://web-m3:4443/area-protegida
+{"erro":"nao autenticado"}
+
+-> HTTP 401
+
+=== 2. Login com senha errada (esperado: 401)
+$ curl -d usuario=bob&senha=errada https://web-m3:4443/login
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+
+=== 3. Login com usuario inexistente (esperado: 401)
+$ curl -d usuario=mallory&senha=123456 https://web-m3:4443/login
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+
+=== 4. Cookie de sessao forjado (esperado: 401)
+$ curl -b sessao=abc123 https://web-m3:4443/area-protegida
+{"erro":"nao autenticado"}
+
+-> HTTP 401
+
+=== 5. Login valido como bob, papel usuario (esperado: 200 + cookie)
+$ curl -c /tmp/cookies_m3.txt -d usuario=bob&senha=*** https://web-m3:4443/login
+{"ok":true,"papel":"usuario","usuario":"bob"}
+
+-> HTTP 200
+
+=== 6. bob acessa a area protegida (esperado: 200)
+$ curl -b /tmp/cookies_m3.txt https://web-m3:4443/area-protegida
+{"mensagem":"Bem-vindo(a) a area protegida, bob"}
+
+-> HTTP 200
+
+=== 7. bob tenta o painel admin (esperado: 403)
+$ curl -b /tmp/cookies_m3.txt https://web-m3:4443/admin
+{"erro":"sem permissao"}
+
+-> HTTP 403
+
+=== 8. Logout de bob e reuso do cookie antigo (esperado: 200, depois 401)
+$ curl -b /tmp/cookies_m3.txt -X POST https://web-m3:4443/logout; curl -b /tmp/cookies_m3.txt https://web-m3:4443/area-protegida
+{"ok":true}
+
+-> HTTP 200
+{"erro":"nao autenticado"}
+
+-> HTTP 401
+
+=== 9. Login valido como alice, papel admin, e acesso ao painel (esperado: 200, 200)
+$ curl -c /tmp/cookies_m3.txt -d usuario=alice&senha=*** https://web-m3:4443/login; curl -b /tmp/cookies_m3.txt https://web-m3:4443/admin
+{"ok":true,"papel":"admin","usuario":"alice"}
+
+-> HTTP 200
+{"mensagem":"Painel administrativo"}
+
+-> HTTP 200
+
+=== 10. Forca bruta: 5 senhas erradas para bob e depois a senha correta (esperado: 5x 401, depois 429)
+$ curl -d usuario=bob&senha=tentativaN https://web-m3:4443/login
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+{"erro":"credenciais invalidas"}
+
+-> HTTP 401
+{"erro":"usuario temporariamente bloqueado"}
+
+-> HTTP 429
+(bob fica bloqueado por 60 s)

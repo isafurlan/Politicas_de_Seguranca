@@ -35,5 +35,27 @@ services:
       - ./Capturas/Modulo2:/capturas
     command: tcpdump -i eth0 -w /capturas/https_seguro.pcap port 443
 
+  # ---------------------------------------------------------------------------
+  # Modulo 3 - Autenticacao e integridade (independente dos Modulos 1 e 2).
+  # Suba e teste com: ./Scripts/modulo3.sh
+  # ---------------------------------------------------------------------------
+  auth:
+    build: ./Servidor/auth
+    environment:
+      HMAC_KEY: ${HMAC_KEY:-}   # .env gerado por Scripts/gerar_chave_hmac.sh
+    volumes:
+      - ./Capturas/Modulo3:/logs
+    networks: [rede_Servidores]
+
+  web-m3:
+    image: nginx:1.31.9-alpine
+    volumes:
+      - ./Servidor/nginx_modulo3.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./Servidor/certs_m3:/etc/nginx/certs:ro
+    ports:
+      - "9443:4443"
+    networks: [rede_Servidores]
+    depends_on: [auth]
+
 networks:
   rede_Servidores:

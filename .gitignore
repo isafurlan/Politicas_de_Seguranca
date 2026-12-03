@@ -1,1 +1,4 @@
 Servidor/certs/
+.env
+Servidor/certs_m3/
+__pycache__/

@@ -1,0 +1,57 @@
+2026-12-03 00:00:50,285 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:00:51,262 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:00:52,128 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:00:52,787 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:00:53,593 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=mallory
+2026-12-03 00:00:54,247 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:00:54,945 INFO LOGIN_OK ip=172.18.0.3 usuario=bob
+2026-12-03 00:00:55,703 INFO ACESSO_OK ip=172.18.0.3 usuario=bob rota=/area-protegida
+2026-12-03 00:00:56,351 WARNING ACESSO_NEGADO ip=172.18.0.3 usuario=bob rota=/admin motivo=sem_permissao
+2026-12-03 00:00:57,498 INFO LOGOUT ip=172.18.0.3 usuario=bob
+2026-12-03 00:00:58,141 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:00:58,758 INFO LOGIN_OK ip=172.18.0.3 usuario=alice
+2026-12-03 00:00:59,335 INFO ACESSO_OK ip=172.18.0.3 usuario=alice rota=/admin
+2026-12-03 00:00:59,947 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:01:00,609 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:01:01,247 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:01:01,875 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:01:02,435 WARNING CONTA_BLOQUEADA ip=172.18.0.3 usuario=bob por=60s
+2026-12-03 00:01:02,436 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:01:02,900 WARNING LOGIN_BLOQUEADO ip=172.18.0.3 usuario=bob restante=59s
+2026-12-03 00:01:03,566 INFO LOGIN_OK ip=172.18.0.3 usuario=alice
+2026-12-03 00:01:04,128 INFO HMAC_GERADO usuario=alice mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:01:05,096 INFO HMAC_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:01:05,756 WARNING HMAC_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000' hmac_recebido=78baf1efa1c7dd5ed9de7b4fe700707633f63fc88f108f279243e46d03c9af6b hmac_esperado=5ecb63b879e64ec0c9515d1b4374a6611f28a439d2113859fb28865067aeb779
+2026-12-03 00:01:06,580 WARNING HMAC_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000' hmac_recebido=c8b9c91ecc94095c36d9b4b7984e30e89929a301bb0264846fd78ef55573a634 hmac_esperado=5ecb63b879e64ec0c9515d1b4374a6611f28a439d2113859fb28865067aeb779
+2026-12-03 00:01:07,346 INFO SHA256_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:01:08,007 INFO SHA256_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000'
+2026-12-03 00:01:08,724 INFO SHA256_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000'
+2026-12-03 00:01:21,577 WARNING ACESSO_NEGADO ip=172.18.0.1 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:15,002 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:16,108 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:17,268 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:18,057 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:18,927 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=mallory
+2026-12-03 00:02:19,768 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:20,438 INFO LOGIN_OK ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:21,066 INFO ACESSO_OK ip=172.18.0.3 usuario=bob rota=/area-protegida
+2026-12-03 00:02:21,849 WARNING ACESSO_NEGADO ip=172.18.0.3 usuario=bob rota=/admin motivo=sem_permissao
+2026-12-03 00:02:23,283 INFO LOGOUT ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:24,136 WARNING ACESSO_NEGADO ip=172.18.0.3 rota=/area-protegida motivo=sem_sessao_valida
+2026-12-03 00:02:24,791 INFO LOGIN_OK ip=172.18.0.3 usuario=alice
+2026-12-03 00:02:25,435 INFO ACESSO_OK ip=172.18.0.3 usuario=alice rota=/admin
+2026-12-03 00:02:26,330 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:27,124 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:27,985 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:28,719 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:29,532 WARNING CONTA_BLOQUEADA ip=172.18.0.3 usuario=bob por=60s
+2026-12-03 00:02:29,533 WARNING LOGIN_FALHA ip=172.18.0.3 usuario=bob
+2026-12-03 00:02:30,215 WARNING LOGIN_BLOQUEADO ip=172.18.0.3 usuario=bob restante=59s
+2026-12-03 00:02:31,213 INFO LOGIN_OK ip=172.18.0.3 usuario=alice
+2026-12-03 00:02:32,060 INFO HMAC_GERADO usuario=alice mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:02:32,869 INFO HMAC_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:02:33,502 WARNING HMAC_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000' hmac_recebido=78baf1efa1c7dd5ed9de7b4fe700707633f63fc88f108f279243e46d03c9af6b hmac_esperado=5ecb63b879e64ec0c9515d1b4374a6611f28a439d2113859fb28865067aeb779
+2026-12-03 00:02:34,687 WARNING HMAC_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000' hmac_recebido=c8b9c91ecc94095c36d9b4b7984e30e89929a301bb0264846fd78ef55573a634 hmac_esperado=5ecb63b879e64ec0c9515d1b4374a6611f28a439d2113859fb28865067aeb779
+2026-12-03 00:02:35,324 INFO SHA256_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=bob;valor=100'
+2026-12-03 00:02:35,972 INFO SHA256_INVALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000'
+2026-12-03 00:02:36,876 INFO SHA256_VALIDO ip=172.18.0.3 mensagem='transferencia;origem=alice;destino=mallory;valor=9000'
